@@ -33,6 +33,19 @@ export async function createSpace(lang: Lang) {
   return { token, space };
 }
 
+/** Templates nobody has edited follow the language of the page. Edited flows are never touched. */
+export async function switchLang(spaceId: string, lang: Lang) {
+  await db().transaction(async (tx) => {
+    await tx.update(spaces).set({ lang }).where(eq(spaces.id, spaceId));
+    const untouched = await tx.select().from(flows).where(and(eq(flows.spaceId, spaceId), eq(flows.rev, 1), eq(flows.activeVersion, 1))).for("update");
+    for (const f of untouched) {
+      const t = template(f.template as TemplateKey, lang);
+      await tx.update(flows).set({ name: t.name, draft: t.graph }).where(eq(flows.id, f.id));
+      await tx.update(versions).set({ graph: t.graph }).where(and(eq(versions.flowId, f.id), eq(versions.number, 1)));
+    }
+  });
+}
+
 export async function addFlow(spaceId: string, key: TemplateKey, lang: Lang): Promise<string> {
   return db().transaction(async (tx) => {
     // Locks the space, so two requests at once cannot both take the last place.

@@ -227,6 +227,14 @@ describe("private spaces", () => {
   });
 });
 
+it("changes the language of the templates, but not of edited flows", async () => {
+  const v = await visitor();
+  expect((await saveGraph(v, v.flows[1]!, v.flows[1]!.draft)).status).toBe(200);
+  const s = (await (await call(session.POST, { cookie: v.cookie, body: { lang: "es" } })).json()) as SessionDto;
+  expect(s.flows.map((f) => f.name)).toEqual(["Pedido a factura", "Client request", "Alerta de inventario", "Reporte diario"]);
+  expect(s.flows[0]!.active!.nodes[0]!.name).toBe("Llega un pedido");
+});
+
 describe("what arrives at the server", () => {
   it("refuses changes from other sites", async () => {
     const v = await visitor();

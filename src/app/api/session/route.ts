@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createSpace, lastEvent, listFlows } from "@/server/flows";
+import { createSpace, lastEvent, listFlows, switchLang } from "@/server/flows";
 import { ApiError, body, json, later, route, sameOrigin, visitorKey } from "@/server/http";
 import { allow } from "@/server/limits";
 import { findSpace, removeExpired, spaceCookie } from "@/server/session";
@@ -10,6 +10,7 @@ export const POST = route(async (req) => {
   const { lang } = await body(req, z.strictObject({ lang: z.enum(["en", "es"]) }), 1024);
   const known = await findSpace(req);
   if (known) {
+    if (known.lang !== lang) await switchLang(known.id, lang);
     const [flows, last] = await Promise.all([listFlows(known.id), lastEvent(known.id)]);
     return json({ flows, lastEvent: last, expiresAt: known.expiresAt.toISOString() });
   }
