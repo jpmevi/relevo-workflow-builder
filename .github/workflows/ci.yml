@@ -37,6 +37,11 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Measure with Lighthouse
+        run: |
+          APP_ORIGIN=http://localhost:3000 npm run start &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -sf -o /dev/null http://localhost:3000/robots.txt
+          node scripts/lighthouse.mjs http://localhost:3000/en
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: browser-report, path: playwright-report, retention-days: 5 }
