@@ -6,7 +6,7 @@ import { show } from "@/engine/values";
 import { labelOf, triggerBlock } from "@/client/blocks";
 import { cargoOf } from "@/client/playback";
 import { closeRun, currentFlow, loadResults, openTab, retryRun, run, setChaos, showRun, useApp, useT, closeSheet, type Tab } from "@/client/store";
-import { duration, errorText } from "@/lib/i18n";
+import { clock, duration, errorText } from "@/lib/i18n";
 import type { RunDto, StepDto } from "@/lib/api-types";
 import { CopyLine } from "./copy-line";
 import { Inspector } from "./inspector";
@@ -127,8 +127,6 @@ function Chaos() {
 }
 
 /* ---------- Runs ---------- */
-
-const clock = (iso: string, lang: string) => new Intl.DateTimeFormat(lang, { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
 
 function Runs() {
   const t = useT();

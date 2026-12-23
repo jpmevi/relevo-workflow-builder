@@ -1,38 +1,53 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { sameGraph } from "@/engine/graph";
 import { nodeTypes, isTrigger, type NodeType } from "@/engine/types";
-import { templateKeys, template } from "@/lib/templates";
-import type { Lang } from "@/lib/i18n";
+import { templateKeys, template, type TemplateKey } from "@/lib/templates";
+import { clock, type Lang } from "@/lib/i18n";
 import {
-  activate, addBlock, addFlow, app, boot, closeSheet, currentFlow, goBackTo, hush, LangContext, loadVersions, openFlow, openTab, resume, setLang, triggerBlock, useApp, useT, watch,
+  activate, addBlock, addFlow, app, boot, closeSheet, currentFlow, goBackTo, hush, loadVersions, openFlow, openTab, resume, triggerBlock, useApp, useT, watch,
 } from "@/client/store";
 import { Issues } from "./canvas-tools";
 import { LineView } from "./line-view";
 import { Glyph, Logo, Marker } from "./marks";
-import { Panel } from "./panel";
 import { StaticMap } from "./static-map";
 
+const Panel = dynamic(() => import("./panel").then((m) => m.Panel));
 const Canvas = dynamic(() => import("./canvas"), { ssr: false });
 const wide = "(min-width: 900px)";
-const onWide = (done: () => void) => { const m = matchMedia(wide); m.addEventListener("change", done); return () => m.removeEventListener("change", done); };
-/** Null on the server and while loading, when both layouts are in the page and CSS chooses. */
-const useWide = () => useSyncExternalStore(onWide, () => matchMedia(wide).matches, () => null);
 
-export function App({ lang }: { lang: Lang }) {
-  if (typeof window !== "undefined") setLang(lang);
-  return <LangContext value={lang}><Shell /></LangContext>;
+/** Lets the page answer to touches first. Returns a way to cancel. */
+function whenIdle(work: () => void): () => void {
+  if (typeof requestIdleCallback === "function") { const id = requestIdleCallback(work, { timeout: 1200 }); return () => cancelIdleCallback(id); }
+  const id = setTimeout(work, 200);
+  return () => clearTimeout(id);
 }
 
-function Shell() {
+/**
+ * Null means "not known yet": both layouts are in the page and CSS shows one.
+ * A phone says so in its request, so it only gets the layout it needs.
+ */
+function useWide(phone: boolean): boolean | null {
+  const [value, setValue] = useState<boolean | null>(phone ? false : null);
+  useEffect(() => {
+    const m = matchMedia(wide);
+    const read = () => startTransition(() => setValue(m.matches));
+    read();
+    m.addEventListener("change", read);
+    return () => m.removeEventListener("change", read);
+  }, []);
+  return value;
+}
+
+export default function Shell({ phone }: { phone: boolean }) {
   const t = useT();
-  const isWide = useWide();
+  const isWide = useWide(phone);
   useEffect(() => {
     let stop: (() => void) | null = null;
     let gone = false;
-    void boot().then(() => { if (!gone && app.getState().ready) stop = watch(); });
-    return () => { gone = true; stop?.(); };
+    const wait = whenIdle(() => void boot().then(() => { if (!gone && app.getState().ready) stop = watch(); }));
+    return () => { gone = true; wait(); stop?.(); };
   }, []);
   return (
     <div className="shell">
@@ -57,12 +72,7 @@ function Stage() {
   const [load, setLoad] = useState(false);
   const [ready, setReady] = useState(false);
   const done = useCallback(() => setReady(true), []);
-  useEffect(() => {
-    const go = () => setLoad(true);
-    if (typeof requestIdleCallback === "function") { const id = requestIdleCallback(go, { timeout: 1200 }); return () => cancelIdleCallback(id); }
-    const id = setTimeout(go, 200);
-    return () => clearTimeout(id);
-  }, []);
+  useEffect(() => whenIdle(() => setLoad(true)), []);
   return (
     <div className="stage" data-ready={ready}>
       {!ready && <StaticMap graph={graph} />}
@@ -108,6 +118,9 @@ function useMenu() {
   return { open, setOpen, root, button };
 }
 
+const choice = (lang: Lang) => Object.fromEntries(templateKeys.map((k) => { const x = template(k, lang); return [k, { name: x.name, type: triggerBlock(x.graph)!.type }]; })) as Record<TemplateKey, { name: string; type: NodeType }>;
+const choices = { en: choice("en"), es: choice("es") };
+
 function NewFlow() {
   const t = useT();
   const lang = useApp((s) => s.lang);
@@ -118,7 +131,7 @@ function NewFlow() {
       <button ref={button} type="button" className="icon-button" aria-label={t.tools.newFlow} title={t.tools.newFlow} aria-expanded={open} disabled={!ready} onClick={() => setOpen(!open)}><Glyph name="plus" /></button>
       <div className="menu-body" data-open={open} inert={!open}>
         <h2>{t.tools.newFlow}</h2>
-        <ul>{templateKeys.map((k) => { const x = template(k, lang); return <li key={k}><button type="button" onClick={() => { setOpen(false); void addFlow(k); }}><Marker type={triggerBlock(x.graph)!.type} />{x.name}</button></li>; })}</ul>
+        <ul>{templateKeys.map((k) => { const x = choices[lang][k]; return <li key={k}><button type="button" onClick={() => { setOpen(false); void addFlow(k); }}><Marker type={x.type} />{x.name}</button></li>; })}</ul>
       </div>
     </div>
   );
@@ -133,7 +146,6 @@ function Versions() {
   const broken = useApp((s) => s.issues.length > 0);
   const versions = useApp((s) => s.versions);
   const { open, setOpen, root, button } = useMenu();
-  const time = new Intl.DateTimeFormat(lang, { hour: "numeric", minute: "2-digit" });
   return (
     <div className="versions">
       <div className="menu" ref={root}>
@@ -144,7 +156,7 @@ function Versions() {
           <h2>{t.version.list}</h2>
           <p className="muted">{same ? t.version.same : t.version.changes}</p>
           <ul className="version-list">{(versions ?? []).map((v) => (
-            <li key={v.number}><span><b>{t.version.number(v.number)}</b><span>{time.format(new Date(v.createdAt))}, {t.version.blocks(v.blocks)}</span></span>
+            <li key={v.number}><span><b>{t.version.number(v.number)}</b><span>{clock(v.createdAt, lang)}, {t.version.blocks(v.blocks)}</span></span>
               {v.number === n && same ? <span className="muted">{t.version.current}</span> : <button type="button" className="button button-quiet" onClick={() => { setOpen(false); void goBackTo(v.number); }}>{t.version.back}</button>}</li>
           ))}</ul>
         </div>

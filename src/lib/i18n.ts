@@ -228,3 +228,8 @@ export const errorText = (t: Dict, error: { code: string; detail?: string }): st
 export const apiText = (t: Dict, code: string): string => t.api[code] ?? t.api.other!;
 
 export const duration = (ms: number): string => (ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`);
+
+const clocks: Partial<Record<Lang, Intl.DateTimeFormat>> = {};
+/** The formatter takes long to create on a phone, so it is made once and only when a time is shown. */
+export const clock = (iso: string, lang: Lang): string =>
+  (clocks[lang] ??= new Intl.DateTimeFormat(lang, { hour: "numeric", minute: "2-digit", second: "2-digit" })).format(new Date(iso));

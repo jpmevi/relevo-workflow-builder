@@ -62,7 +62,7 @@ const glyphs = {
 export type GlyphName = keyof typeof glyphs;
 
 export function Glyph({ name, size = 18 }: { name: GlyphName; size?: number }) {
-  return <svg className="glyph" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">{glyphs[name]}</svg>;
+  return <svg className={`glyph glyph-${name}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">{glyphs[name]}</svg>;
 }
 
 export function Logo() {

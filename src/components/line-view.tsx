@@ -5,6 +5,7 @@ import { roundedPath, type Point } from "@/engine/track";
 import { isTrigger, nodeTypes, portsOf, type FlowNode, type Graph, type Port } from "@/engine/types";
 import { summaryOf } from "@/client/blocks";
 import { addBlock, inspect, useApp, useT } from "@/client/store";
+import { errorText } from "@/lib/i18n";
 import { Glyph, Marker } from "./marks";
 import { StatusChip, Ticket } from "./station";
 import { Track } from "./track";
@@ -64,10 +65,9 @@ function Stop({ node, lane, row, gutter }: { node: FlowNode; lane: number; row: 
       {node.type === "condition" && (["yes", "no"] as const).map((p) => <span key={p} className={`port-tag port-tag-${p}`} style={{ left: LEFT + lane * LANE + (p === "yes" ? -20 : 50), top: ROW / 2 + 40 }}>{t.ports[p]}</span>)}
       <button type="button" className="stop-button" onClick={() => inspect(node.id)} data-row={row}>
         <span className="station-name">{node.name}</span>
-        <span className="station-summary">{!step && issue ? issue : step?.error && step.status !== "succeeded" ? "" : summary}</span>
+        <span className="station-summary">{!step && issue ? issue : step?.error && step.status !== "succeeded" ? errorText(t, step.error) : summary}</span>
         {step && <StatusChip step={step} />}
       </button>
-      {step?.error && step.status !== "succeeded" && <Ticket node={node} step={step} />}
       {ticket && <Ticket node={node} step={step} />}
       {portsOf(node.type).length > 0 && <AddAfter node={node} label={t.block.addAfter(node.name)} />}
     </li>

@@ -14,6 +14,8 @@ test("the example is in the first response, without scripts", async ({ browser }
   const page = await context.newPage();
   await page.goto("/en");
   await expect(page.locator(".static-map .station-name")).toHaveText(["Order arrives", "Over $100?", "Create invoice", "Save the order", "Tell the team"]);
+  await expect(page.locator(".static-map .station-name").first()).toBeVisible();
+  await expect(page.locator(".panel .button-go")).toBeVisible();
   await context.close();
 });
 
