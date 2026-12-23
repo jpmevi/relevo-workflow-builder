@@ -1,6 +1,6 @@
 import { and, count, eq, sql } from "drizzle-orm";
-import type { Data, FlowNode, Scalar } from "@/engine/types";
-import { runCondition, runTransform } from "@/engine/logic";
+import type { Data, FlowNode, Scalar, Value } from "@/engine/types";
+import { conditionInput, runCondition, runTransform, transformInput } from "@/engine/logic";
 import { resolve, show, toNumber, ValueError, type Outputs } from "@/engine/values";
 import { db } from "./db";
 import { ownOrigin } from "./origin";
@@ -14,7 +14,6 @@ export class StepFailure extends Error {
 }
 
 export type StepContext = { run: typeof runs.$inferSelect; lang: Lang; outputs: Outputs };
-export type StepResult = { input: Data; output: Data };
 
 /** The complete list of places the API block can reach. */
 export function destination(key: "demo" | "rates"): Destination {
@@ -40,62 +39,81 @@ export function flatten(value: unknown): Data {
   return out;
 }
 
-export async function execute(node: FlowNode, ctx: StepContext): Promise<StepResult> {
+const reader = (outputs: Outputs) => (v: Value) => cut(resolve(v, outputs));
+
+/** Values from earlier blocks are escaped, so they cannot add path pieces or parameters. */
+const pathOf = (path: Value, outputs: Outputs) => path.map((p) => (p.t === "text" ? p.v : encodeURIComponent(show(resolve([p], outputs))))).join("");
+
+/** What goes into a block. Saved before it runs, so it can be read even when the block fails. */
+export function inputOf(node: FlowNode, outputs: Outputs): Data {
+  const read = reader(outputs);
+  switch (node.type) {
+    case "form": case "webhook": case "schedule": return {};
+    case "condition": return conditionInput(node, outputs);
+    case "transform": return transformInput(node, outputs);
+    case "pdf": {
+      const c = node.config;
+      return { heading: read(c.heading), to: read(c.to), concept: read(c.concept), amount: read(c.amount), note: read(c.note) };
+    }
+    case "table": return Object.fromEntries(node.config.columns.map((c) => [c.key, read(c.value)]));
+    case "notify": return { title: read(node.config.title), message: read(node.config.message) };
+    case "http": return {
+      request: `${node.config.method} ${pathOf(node.config.path, outputs)}`.slice(0, 300),
+      ...(node.config.method === "POST" ? Object.fromEntries(node.config.body.map((b) => [b.key, read(b.value)])) : {}),
+    };
+  }
+}
+
+export async function execute(node: FlowNode, ctx: StepContext, input: Data): Promise<Data> {
   const { run, outputs, lang } = ctx;
-  const read = (v: Parameters<typeof resolve>[0]) => cut(resolve(v, outputs));
   const effect = { spaceId: run.spaceId, runId: run.id, effectKey: `${run.id}:${node.id}` };
   try {
     switch (node.type) {
-      case "form": case "webhook": case "schedule": return { input: {}, output: run.input };
+      case "form": case "webhook": case "schedule": return run.input;
       case "condition": return runCondition(node, outputs);
       case "transform": return runTransform(node, outputs);
       case "pdf": {
-        const c = node.config;
-        const amount = toNumber(resolve(c.amount, outputs));
-        if (amount === null) throw new ValueError("not_a_number", show(resolve(c.amount, outputs)).slice(0, 60));
-        const input: Data = { heading: read(c.heading), to: read(c.to), concept: read(c.concept), amount, note: read(c.note) };
+        const amount = toNumber(input.amount ?? null);
+        if (amount === null) throw new ValueError("not_a_number", show(input.amount).slice(0, 60));
         const saved = await db().transaction(async (tx) => {
           const existing = await tx.select({ id: documents.id, number: documents.number }).from(documents).where(eq(documents.effectKey, effect.effectKey));
           if (existing[0]) return existing[0];
           const [seq] = await tx.update(spaces).set({ documentCount: sql`${spaces.documentCount} + 1` }).where(eq(spaces.id, run.spaceId)).returning({ n: spaces.documentCount });
           const number = `R-${String(seq!.n).padStart(4, "0")}`;
           const pdf = await renderPdf({ number, heading: show(input.heading), to: show(input.to), concept: show(input.concept), amount, note: show(input.note), date: run.createdAt, lang });
-          const [row] = await tx.insert(documents).values({ ...effect, number, data: input, pdf }).returning({ id: documents.id, number: documents.number });
+          const [row] = await tx.insert(documents).values({ ...effect, number, data: { ...input, amount }, pdf }).returning({ id: documents.id, number: documents.number });
           return row!;
         });
-        return { input, output: { number: saved.number, amount, file: `${saved.number}.pdf`, document_id: saved.id } };
+        return { number: saved.number, amount, file: `${saved.number}.pdf`, document_id: saved.id };
       }
       case "table": {
-        const input: Data = Object.fromEntries(node.config.columns.map((c) => [c.key, read(c.value)]));
         const row = await db().transaction(async (tx) => {
+          // Rows are numbered one at a time in each space.
+          await tx.select({ id: spaces.id }).from(spaces).where(eq(spaces.id, run.spaceId)).for("update");
           const existing = await tx.select({ row: tableRows.row }).from(tableRows).where(eq(tableRows.effectKey, effect.effectKey));
           if (existing[0]) return existing[0].row;
           const [n] = await tx.select({ n: count() }).from(tableRows).where(and(eq(tableRows.spaceId, run.spaceId), eq(tableRows.table, node.config.table)));
           await tx.insert(tableRows).values({ ...effect, table: node.config.table, row: n!.n + 1, data: input });
           return n!.n + 1;
         });
-        return { input, output: { row, table: node.config.table } };
+        return { row, table: node.config.table };
       }
-      case "notify": {
-        const input = { title: read(node.config.title), message: read(node.config.message) };
+      case "notify":
         await db().insert(notices).values({ ...effect, title: show(input.title), message: show(input.message) }).onConflictDoNothing({ target: notices.effectKey });
-        return { input, output: { sent: true } };
-      }
+        return { sent: true };
       case "http": {
         const c = node.config;
-        // Values from earlier blocks are escaped, so they cannot add path pieces or parameters.
-        const path = c.path.map((p) => (p.t === "text" ? p.v : encodeURIComponent(show(resolve([p], outputs))))).join("");
-        const payload = c.method === "POST" ? Object.fromEntries(c.body.map((b) => [b.key, read(b.value)])) : null;
+        const payload = Object.fromEntries(c.body.map((b) => [b.key, input[b.key] ?? null]));
         const res = await safeFetch({
-          destination: destination(c.destination), path, method: c.method,
-          ...(payload ? { body: JSON.stringify(payload) } : {}),
+          destination: destination(c.destination), path: pathOf(c.path, outputs), method: c.method,
+          ...(c.method === "POST" ? { body: JSON.stringify(payload) } : {}),
           headers: { "Idempotency-Key": effect.effectKey },
         });
         if (res.status >= 500 || res.status === 429) throw new StepFailure({ code: "http_status", detail: String(res.status) }, true);
         if (res.status >= 400) throw new StepFailure({ code: "http_status", detail: String(res.status) }, false);
         let parsed: unknown = null;
         try { parsed = JSON.parse(res.text); } catch { throw new StepFailure({ code: "not_json" }, false); }
-        return { input: { request: `${c.method} ${path}`.slice(0, 300), ...payload }, output: { status: res.status, ...flatten(parsed) } };
+        return { status: res.status, ...flatten(parsed) };
       }
     }
   } catch (e) {

@@ -5,7 +5,7 @@ import { backoff, decide, rerunSet, type Steps } from "@/engine/runner";
 import { graphSchema } from "@/engine/schema";
 import { LIMITS } from "@/engine/types";
 import type { Outputs } from "@/engine/values";
-import { execute, StepFailure } from "./actions";
+import { execute, inputOf, StepFailure } from "./actions";
 import { db } from "./db";
 import { events, runs, spaces, steps, type Attempt, type EventData, type StepError } from "./schema";
 
@@ -86,10 +86,11 @@ export async function drive(runId: string, options: { budgetMs?: number } = {}):
       const attempt = next.attempt;
       const previous = rows.find((r) => r.nodeId === node.id)?.attempts ?? [];
       const outputs: Outputs = Object.fromEntries(rows.map((r) => [r.nodeId, r.output ?? undefined]));
+      const input = inputOf(node, outputs);
       const startedAt = new Date();
       await save(async (tx) => {
-        await setStep(tx, node.id, { status: "running", attempt, startedAt, nextAt: null, error: null });
-        await log(tx, "step", node.id, { status: "running", attempt });
+        await setStep(tx, node.id, { status: "running", attempt, input, startedAt, nextAt: null, error: null });
+        await log(tx, "step", node.id, { status: "running", attempt, input });
       });
 
       const record = (error: StepError | null): Attempt[] =>
@@ -100,12 +101,12 @@ export async function drive(runId: string, options: { budgetMs?: number } = {}):
           await sleep(350);
           throw new StepFailure({ code: "simulated" }, true);
         }
-        const { input, output } = await execute(node, { run, lang: space?.lang ?? "en", outputs });
+        const output = await execute(node, { run, lang: space?.lang ?? "en", outputs }, input);
         const attempts = record(null);
         const ms = attempts.at(-1)!.ms;
         await save(async (tx) => {
-          await setStep(tx, node.id, { status: "succeeded", input, output, error: null, attempts, finishedAt: new Date(), ms });
-          await log(tx, "step", node.id, { status: "succeeded", attempt, ms, input, output });
+          await setStep(tx, node.id, { status: "succeeded", output, error: null, attempts, finishedAt: new Date(), ms });
+          await log(tx, "step", node.id, { status: "succeeded", attempt, ms, output });
         });
       } catch (e) {
         if (e instanceof LostLease) throw e;

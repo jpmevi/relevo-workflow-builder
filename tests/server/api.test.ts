@@ -124,6 +124,7 @@ describe("running a flow", () => {
     const failed = await finished(v, id, 25_000);
     expect(failed.status).toBe("failed");
     expect(statuses(failed)).toMatchObject({ invoice: "succeeded", orders: "succeeded", team: "failed" });
+    expect(failed.steps.find((s) => s.nodeId === "team")!.input).toEqual({ title: "New order from Ana", message: "Tea for $148" });
     expect((await call(retryRoute.POST, { cookie: v.cookie, params: { id }, body: {} })).status).toBe(202);
     const done = await finished(v, id);
     expect(done.status).toBe("succeeded");
