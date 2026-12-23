@@ -3,6 +3,7 @@ import type { Data, FlowNode, Scalar } from "@/engine/types";
 import { runCondition, runTransform } from "@/engine/logic";
 import { resolve, show, toNumber, ValueError, type Outputs } from "@/engine/values";
 import { db } from "./db";
+import { ownOrigin } from "./origin";
 import { renderPdf } from "./pdf";
 import { FetchError, safeFetch, type Destination } from "./safe-fetch";
 import { documents, notices, runs, spaces, tableRows, type Lang, type StepError } from "./schema";
@@ -14,11 +15,6 @@ export class StepFailure extends Error {
 
 export type StepContext = { run: typeof runs.$inferSelect; lang: Lang; outputs: Outputs };
 export type StepResult = { input: Data; output: Data };
-
-export function ownOrigin(): string {
-  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  return host ? `https://${host}` : (process.env.APP_ORIGIN ?? "http://localhost:3000");
-}
 
 /** The complete list of places the API block can reach. */
 export function destination(key: "demo" | "rates"): Destination {

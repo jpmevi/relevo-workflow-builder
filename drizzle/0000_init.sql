@@ -11,7 +11,7 @@ CREATE TABLE "documents" (
 	"effect_key" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"number" text NOT NULL,
-	"data" jsonb NOT NULL,
+	"data" json NOT NULL,
 	"pdf" "bytea" NOT NULL,
 	CONSTRAINT "documents_effect_key_unique" UNIQUE("effect_key")
 );
@@ -22,7 +22,7 @@ CREATE TABLE "events" (
 	"run_id" uuid NOT NULL,
 	"node_id" text,
 	"kind" text NOT NULL,
-	"data" jsonb NOT NULL,
+	"data" json NOT NULL,
 	"at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -62,7 +62,7 @@ CREATE TABLE "runs" (
 	"graph" jsonb NOT NULL,
 	"version" integer,
 	"source" text NOT NULL,
-	"input" jsonb NOT NULL,
+	"input" json NOT NULL,
 	"status" text DEFAULT 'queued' NOT NULL,
 	"chaos" jsonb,
 	"dedupe_key" text,
@@ -87,8 +87,8 @@ CREATE TABLE "steps" (
 	"node_id" text NOT NULL,
 	"status" text NOT NULL,
 	"attempt" integer DEFAULT 0 NOT NULL,
-	"input" jsonb,
-	"output" jsonb,
+	"input" json,
+	"output" json,
 	"error" jsonb,
 	"attempts" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"next_at" timestamp with time zone,
@@ -106,7 +106,7 @@ CREATE TABLE "table_rows" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"table_name" text NOT NULL,
 	"row" integer NOT NULL,
-	"data" jsonb NOT NULL,
+	"data" json NOT NULL,
 	CONSTRAINT "table_rows_effect_key_unique" UNIQUE("effect_key")
 );
 --> statement-breakpoint

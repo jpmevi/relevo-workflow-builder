@@ -146,3 +146,12 @@ export function validate(graph: Graph): Issue[] {
   }
   return issues;
 }
+
+/** Compares two flows by content. The order of the keys does not matter. */
+export function sameGraph(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => k in y && sameGraph(x[k], y[k]));
+}

@@ -1,9 +1,10 @@
 import {
-  bigint, bigserial, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, customType, index, integer, json, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { Data, Graph } from "@/engine/types";
 import type { StepStatus } from "@/engine/runner";
 
+/* Values use json, not jsonb, because people expect to see their fields in the order they wrote them. */
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
@@ -56,7 +57,7 @@ export const runs = pgTable("runs", {
   graph: jsonb("graph").$type<Graph>().notNull(),
   version: integer("version"),
   source: text("source").$type<"form" | "test" | "webhook" | "schedule" | "manual">().notNull(),
-  input: jsonb("input").$type<Data>().notNull(),
+  input: json("input").$type<Data>().notNull(),
   status: text("status").$type<RunStatus>().notNull().default("queued"),
   chaos: jsonb("chaos").$type<Chaos>(),
   dedupeKey: text("dedupe_key"),
@@ -76,8 +77,8 @@ export const steps = pgTable("steps", {
   nodeId: text("node_id").notNull(),
   status: text("status").$type<StepStatus>().notNull(),
   attempt: integer("attempt").notNull().default(0),
-  input: jsonb("input").$type<Data>(),
-  output: jsonb("output").$type<Data>(),
+  input: json("input").$type<Data>(),
+  output: json("output").$type<Data>(),
   error: jsonb("error").$type<StepError>(),
   attempts: jsonb("attempts").$type<Attempt[]>().notNull().default([]),
   nextAt: at("next_at"),
@@ -97,7 +98,7 @@ export const events = pgTable("events", {
   runId: uuid("run_id").notNull().references(() => runs.id, { onDelete: "cascade" }),
   nodeId: text("node_id"),
   kind: text("kind").$type<"run" | "step">().notNull(),
-  data: jsonb("data").$type<EventData>().notNull(),
+  data: json("data").$type<EventData>().notNull(),
   at: at("at").notNull().defaultNow(),
 }, (t) => [index("events_space").on(t.spaceId, t.id)]);
 
@@ -113,7 +114,7 @@ const effect = () => ({
 export const documents = pgTable("documents", {
   ...effect(),
   number: text("number").notNull(),
-  data: jsonb("data").$type<Data>().notNull(),
+  data: json("data").$type<Data>().notNull(),
   pdf: bytea("pdf").notNull(),
 }, (t) => [index("documents_space").on(t.spaceId, t.createdAt)]);
 
@@ -121,7 +122,7 @@ export const tableRows = pgTable("table_rows", {
   ...effect(),
   table: text("table_name").notNull(),
   row: integer("row").notNull(),
-  data: jsonb("data").$type<Data>().notNull(),
+  data: json("data").$type<Data>().notNull(),
 }, (t) => [index("rows_space").on(t.spaceId, t.table, t.row)]);
 
 export const notices = pgTable("notices", {

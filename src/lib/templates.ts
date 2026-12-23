@@ -23,14 +23,14 @@ export function template(key: TemplateKey, lang: Lang): Template {
           field("total", t("Total (USD)", "Total (USD)"), "number", "148"),
         ] } },
         { id: "over100", type: "condition", name: t("Over $100?", "¿Pasa de $100?"), ...at(1, 0), config: { match: "all", rules: [{ left: [ref("order", "total")], op: "gt", right: text("100") }] } },
-        { id: "invoice", type: "pdf", name: t("Create invoice", "Crear factura"), ...at(2, 0), config: {
+        { id: "invoice", type: "pdf", name: t("Create invoice", "Crear factura"), x: 2 * COLUMN, y: -112, config: {
           heading: text(t("Invoice", "Factura")), to: [ref("order", "customer")], concept: [ref("order", "item")], amount: [ref("order", "total")],
           note: text(t("Thank you for your order.", "Gracias por tu pedido.")) } },
         { id: "orders", type: "table", name: t("Save the order", "Guardar el pedido"), ...at(3, 0), config: { table: t("Orders", "Pedidos"), columns: [
           { key: t("customer", "cliente"), value: [ref("order", "customer")] }, { key: "total", value: [ref("order", "total")] },
         ] } },
         { id: "team", type: "notify", name: t("Tell the team", "Avisar al equipo"), ...at(4, 0), config: {
-          title: mix(t("New order from ", "Nuevo pedido de "), ref("order", "customer")), message: mix(ref("order", "item"), " · $", ref("order", "total")) } },
+          title: mix(t("New order from ", "Nuevo pedido de "), ref("order", "customer")), message: mix(ref("order", "item"), t(" for $", " por $"), ref("order", "total")) } },
       ];
       return { key, name: t("Order to invoice", "Pedido a factura"), chaos: { node: "invoice", fails: 2 }, graph: { nodes, edges: [
         edge("order", "over100"), edge("over100", "invoice", "yes"), edge("over100", "orders", "no"), edge("invoice", "orders"), edge("orders", "team"),
@@ -72,7 +72,7 @@ export function template(key: TemplateKey, lang: Lang): Template {
     }
     case "report": {
       const nodes: FlowNode[] = [
-        { id: "daily", type: "schedule", name: t("Every day", "Cada día"), ...at(0, 0), config: { every: "daily" } },
+        { id: "daily", type: "schedule", name: t("Daily start", "Inicio diario"), ...at(0, 0), config: { every: "daily" } },
         { id: "sales", type: "http", name: t("Get the sales", "Traer las ventas"), ...at(1, 0), config: { destination: "demo", method: "GET", path: text("/sales"), body: [] } },
         { id: "math", type: "transform", name: t("Average order", "Venta promedio"), ...at(2, 0), config: { outputs: [
           { key: t("average", "promedio"), op: "divide", a: [ref("sales", "total")], b: [ref("sales", "orders")] }, { key: "total", op: "money", a: [ref("sales", "total")], b: [] },

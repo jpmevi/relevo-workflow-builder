@@ -5,7 +5,7 @@ import { ApiError } from "./http";
 import { spaces } from "./schema";
 
 export const SPACE_HOURS = 24;
-const secure = () => process.env.NODE_ENV === "production" && !process.env.INSECURE_COOKIES;
+const secure = () => process.env.NODE_ENV === "production";
 const cookieName = () => (secure() ? "__Host-relevo" : "relevo");
 
 export const hash = (token: string) => createHash("sha256").update(token).digest("hex");

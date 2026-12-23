@@ -93,7 +93,7 @@ describe("running a flow", () => {
 
     const r = await (await call(results.GET, { cookie: v.cookie })).json();
     expect(r.rows).toMatchObject([{ table: "Orders", row: 1, data: { customer: "Ana", total: 148 } }]);
-    expect(r.notices).toMatchObject([{ title: "New order from Ana", message: "Tea · $148" }]);
+    expect(r.notices).toMatchObject([{ title: "New order from Ana", message: "Tea for $148" }]);
     const pdf = await call(documentRoute.GET, { cookie: v.cookie, params: { id: r.documents[0].id } });
     expect(pdf.headers.get("content-type")).toBe("application/pdf");
     expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe("%PDF-");
